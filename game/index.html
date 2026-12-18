@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emberfall Duel — a tactical card battler</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--gold:#e8b34b;--gold2:#f6d488;--ink:#f3e9d2;--dim:#b8a888;--panel:rgba(24,16,28,.88);--line:rgba(232,179,75,.35);--red:#e05252;--green:#5fce7a;--blue:#5aa7e8}
+body{font-family:Georgia,'Times New Roman',serif;background:#0b0710;color:var(--ink);min-height:100vh;overflow-x:hidden}
+#bg{position:fixed;inset:0;background:
+ radial-gradient(900px 500px at 50% -10%,rgba(232,120,40,.28),transparent 60%),
+ radial-gradient(700px 500px at 85% 110%,rgba(90,40,140,.35),transparent 60%),
+ radial-gradient(600px 400px at 8% 100%,rgba(30,80,120,.28),transparent 60%),
+ linear-gradient(180deg,#160d1e,#0b0710 55%,#120a14);z-index:-2}
+#embers{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.ember{position:absolute;border-radius:50%;background:radial-gradient(circle,#ffd98a,#e8762a 60%,transparent 70%);opacity:0;animation:rise linear infinite}
+@keyframes rise{0%{transform:translateY(0) translateX(0);opacity:0}12%{opacity:.85}100%{transform:translateY(-105vh) translateX(40px);opacity:0}}
+.screen{display:none;min-height:100vh}
+.screen.on{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 16px}
+/* ---------- title ---------- */
+.crest{font-size:64px;color:var(--gold);text-shadow:0 0 34px rgba(232,140,40,.75);line-height:1}
+h1.title{font-size:clamp(44px,8vw,84px);letter-spacing:.14em;text-align:center;background:linear-gradient(180deg,#fff3d6,var(--gold) 55%,#9a6420);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;margin:10px 0 2px}
+.subtitle{letter-spacing:.42em;text-transform:uppercase;color:var(--dim);font-size:13px;text-align:center}
+.rule{width:min(520px,80vw);height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:26px 0;position:relative}
+.rule:after{content:"◆";position:absolute;left:50%;top:-9px;transform:translateX(-50%);color:var(--gold);font-size:13px;background:transparent}
+.tagline{max-width:620px;text-align:center;color:var(--ink);font-size:17px;line-height:1.65;font-style:italic}
+.btn{font-family:inherit;cursor:pointer;border:1px solid var(--gold);background:linear-gradient(180deg,#3a2410,#241505);color:var(--gold2);padding:14px 44px;font-size:18px;letter-spacing:.18em;text-transform:uppercase;border-radius:6px;transition:.18s;box-shadow:0 0 0 rgba(232,179,75,0)}
+.btn:hover{background:linear-gradient(180deg,#54360f,#33200a);box-shadow:0 0 26px rgba(232,150,40,.45);transform:translateY(-1px)}
+.btn.small{padding:9px 22px;font-size:13px}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--dim)}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+.diffrow{display:flex;gap:12px;margin:22px 0 6px;flex-wrap:wrap;justify-content:center}
+.diff{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:12px 20px;text-align:center;background:var(--panel);min-width:132px;transition:.15s}
+.diff b{display:block;letter-spacing:.14em;font-size:15px}
+.diff span{color:var(--dim);font-size:12.5px}
+.diff.sel{border-color:var(--gold);box-shadow:0 0 18px rgba(232,150,40,.35);background:linear-gradient(180deg,#33200e,#1c1206)}
+.howto{max-width:760px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 28px;margin-top:26px;line-height:1.7;font-size:15px}
+.howto h3{color:var(--gold2);letter-spacing:.2em;text-transform:uppercase;font-size:14px;margin-bottom:10px}
+.howto li{margin-left:20px;color:#e6d9bd}
+.kw{color:var(--gold2);font-weight:bold}
+/* ---------- battle ---------- */
+#battle{justify-content:flex-start;padding:10px 14px 18px;max-width:1280px;margin:0 auto;width:100%}
+.topbar{width:100%;display:flex;justify-content:space-between;align-items:center;padding:4px 2px 8px}
+.topbar .logo{letter-spacing:.3em;color:var(--gold2);font-size:15px}
+.topbar .turn{color:var(--dim);letter-spacing:.14em;font-size:13px;text-transform:uppercase}
+.hero{display:flex;align-items:center;gap:16px;width:100%;max-width:860px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 18px;position:relative;transition:.15s}
+.hero.targetable{border-color:var(--red);box-shadow:0 0 22px rgba(224,82,82,.55);cursor:pointer}
+.portrait{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:32px;border:2px solid var(--gold);flex:none}
+.enemy .portrait{background:radial-gradient(circle at 35% 30%,#7a2a4a,#2a0e1e)}
+.player .portrait{background:radial-gradient(circle at 35% 30%,#2a5a7a,#0e1e2e)}
+.hero .who b{font-size:19px;letter-spacing:.08em;display:block}
+.hero .who span{color:var(--dim);font-size:12.5px;letter-spacing:.1em;text-transform:uppercase}
+.hpbar{flex:1;height:16px;background:#1a0f14;border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative;min-width:120px}
+.hpfill{height:100%;background:linear-gradient(90deg,#8e2f2f,#e05252);transition:width .5s}
+.player .hpfill{background:linear-gradient(90deg,#2f7a4a,#5fce7a)}
+.hpnum{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;text-shadow:0 1px 3px #000}
+.mana{display:flex;gap:3px;align-items:center}
+.gem{width:15px;height:15px;transform:rotate(45deg);border:1px solid var(--gold);background:#241505}
+.gem.full{background:radial-gradient(circle,#bfe0ff,#3a7ac2);box-shadow:0 0 8px rgba(90,167,232,.8)}
+.deckinfo{color:var(--dim);font-size:13px;text-align:right;line-height:1.5;flex:none}
+.board{display:flex;gap:14px;justify-content:center;min-height:150px;align-items:center;width:100%;padding:4px 0}
+.slot{width:112px;height:146px;border:1.5px dashed rgba(232,179,75,.22);border-radius:12px;display:flex;align-items:center;justify-content:center;color:rgba(184,168,136,.35);font-size:26px}
+.midline{width:min(860px,94vw);display:flex;align-items:center;gap:16px;color:var(--dim);font-size:12px;letter-spacing:.3em;text-transform:uppercase}
+.midline:before,.midline:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
+/* cards */
+.card{width:112px;height:146px;border-radius:12px;border:2px solid #6a5326;background:linear-gradient(180deg,#2c1f10,#17100a);position:relative;padding:7px;display:flex;flex-direction:column;box-shadow:0 8px 20px rgba(0,0,0,.55);flex:none;transition:transform .16s,box-shadow .16s;user-select:none}
+.card .cost{position:absolute;top:-9px;left:-9px;width:30px;height:30px;transform:rotate(45deg);background:linear-gradient(135deg,#4a90d9,#1d4e79);border:2px solid #bfe0ff;border-radius:6px;z-index:2}
+.card .cost b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform:rotate(-45deg);color:#fff;font-size:16px}
+.card .art{height:50px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:42px;border:1px solid rgba(255,255,255,.16);text-shadow:0 3px 10px rgba(0,0,0,.6)}
+.card .name{font-size:13.5px;font-weight:bold;text-align:center;margin-top:6px;letter-spacing:.02em;line-height:1.15;min-height:31px}
+.card .text{font-size:11px;color:#d8c9a4;text-align:center;line-height:1.35;flex:1}
+.card .stats{display:flex;justify-content:space-between;align-items:center}
+.atk,.chp{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:15px;border:2px solid rgba(255,255,255,.35)}
+.atk{background:radial-gradient(circle at 35% 30%,#e8a13c,#8a5510)}
+.chp{background:radial-gradient(circle at 35% 30%,#c94a4a,#6e1d1d)}
+.chp.hurt{color:#ffb3b3}
+.rarity{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--dim);text-align:center}
+.card.rare{border-color:#4a90d9}.card.epic{border-color:#a35fd9}.card.legend{border-color:var(--gold);box-shadow:0 0 18px rgba(232,179,75,.4)}
+.card.spell{border-color:#7a5fd9}
+.enemyhand{display:flex;gap:6px;justify-content:center;align-items:center;height:40px}
+.cardback{width:30px;height:40px;border-radius:6px;border:2px solid #8a6a30;background:repeating-linear-gradient(45deg,#3a1428 0 6px,#2a0e1e 6px 12px);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:19px;box-shadow:0 4px 10px rgba(0,0,0,.5);margin-left:-14px}
+.cardback:first-child{margin-left:0}
+.enemyhand .ehlabel{color:var(--dim);font-size:12px;letter-spacing:.18em;text-transform:uppercase;margin-right:14px}
+.hand{display:flex;gap:10px;justify-content:center;align-items:flex-end;min-height:158px;padding-top:10px;flex-wrap:wrap}
+.hand .card{cursor:pointer}
+.hand .card.playable:hover{transform:translateY(-16px) scale(1.06);box-shadow:0 16px 34px rgba(0,0,0,.65),0 0 20px rgba(232,179,75,.35);z-index:3}
+.hand .card.unplayable{filter:grayscale(.55) brightness(.72);cursor:not-allowed}
+.hand .card.selected{transform:translateY(-18px) scale(1.07);border-color:var(--gold);box-shadow:0 0 26px rgba(232,179,75,.65)}
+.board .card.ready{border-color:var(--green);box-shadow:0 0 18px rgba(95,206,122,.55);cursor:pointer}
+.board .card.ready:hover{transform:translateY(-5px)}
+.board .card.attacker{border-color:#fff;box-shadow:0 0 28px rgba(255,255,255,.75);transform:translateY(-7px)}
+.board .card.targetable{border-color:var(--red);box-shadow:0 0 22px rgba(224,82,82,.7);cursor:pointer;animation:pulse .8s infinite alternate}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.045)}}
+.board .card.exhausted{filter:brightness(.78)}
+.board .card.taunt:after{content:"🛡 TAUNT";position:absolute;bottom:-11px;left:50%;transform:translateX(-50%);background:#3a2a10;border:1px solid var(--gold);color:var(--gold2);font-size:9.5px;letter-spacing:.14em;padding:2px 8px;border-radius:8px;white-space:nowrap}
+.shieldpip{position:absolute;top:-9px;right:-9px;background:#2a4a6e;border:2px solid #bfe0ff;color:#fff;border-radius:50%;width:27px;height:27px;display:flex;align-items:center;justify-content:center;font-size:13px;z-index:2}
+.controls{display:flex;gap:14px;align-items:center;justify-content:center;margin-top:8px;flex-wrap:wrap}
+#hint{color:var(--gold2);font-style:italic;font-size:15px;min-height:22px;text-align:center;margin-top:6px}
+#log{width:min(860px,94vw);height:74px;overflow-y:auto;background:rgba(10,6,14,.72);border:1px solid rgba(232,179,75,.18);border-radius:10px;padding:8px 14px;font-size:13px;color:#cdbd97;line-height:1.55;margin-top:10px}
+#log b{color:var(--gold2)}
+.floater{position:fixed;font-weight:bold;font-size:26px;pointer-events:none;z-index:50;text-shadow:0 2px 8px #000;animation:floatup 1.1s ease-out forwards}
+@keyframes floatup{0%{opacity:0;transform:translateY(6px) scale(.8)}20%{opacity:1;transform:translateY(0) scale(1.15)}100%{opacity:0;transform:translateY(-52px) scale(1)}}
+.shake{animation:shake .35s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+/* end */
+.endcrest{font-size:78px;text-shadow:0 0 40px rgba(232,150,40,.8)}
+h2.end{font-size:clamp(38px,7vw,64px);letter-spacing:.16em;text-align:center}
+.stats-grid{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin:24px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 26px;text-align:center;min-width:130px}
+.stat b{display:block;font-size:30px;color:var(--gold2)}
+.stat span{color:var(--dim);font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+@media(max-width:640px){.card,.slot{width:96px;height:140px}.card .art{height:48px;font-size:32px}.board{gap:8px;min-height:148px}.hero{gap:10px;padding:8px 12px}.portrait{width:48px;height:48px;font-size:24px}}
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="embers"></div>
+
+<!-- TITLE -->
+<section id="title" class="screen on">
+  <div class="crest">♞</div>
+  <h1 class="title">EMBERFALL</h1>
+  <div class="subtitle">D u e l &nbsp;·&nbsp; a tactical card battler</div>
+  <div class="rule"></div>
+  <p class="tagline">The Ashen Court has seized the last ember of the old world.
+  Build your board, spend your mana wisely, and burn the Court's champion
+  down to cinders — before she does the same to you.</p>
+  <div class="diffrow" id="diffrow">
+    <div class="diff" data-d="easy"><b>SQUIRE</b><span>Learn the ropes · 24 HP foe</span></div>
+    <div class="diff sel" data-d="normal"><b>KNIGHT</b><span>The true duel · 30 HP foe</span></div>
+    <div class="diff" data-d="hard"><b>CHAMPION</b><span>Ruthless AI · 36 HP foe</span></div>
+  </div>
+  <button class="btn" id="startBtn">⚔ &nbsp;Begin the Duel</button>
+  <div class="howto">
+    <h3>How to play</h3>
+    <ul>
+      <li>Each turn your mana grows by 1 (max 10) and refills. Click a glowing card in hand to play it.</li>
+      <li>Minions wait a turn before attacking — unless they have <span class="kw">Rush</span>. Click a green-outlined minion, then click its target.</li>
+      <li><span class="kw">Taunt</span> minions must be attacked first. <span class="kw">Shield</span> absorbs the first hit. <span class="kw">Drain</span> heals your hero as it deals damage.</li>
+      <li>Spells need a target: click the spell, then click any minion or hero. Reduce <b>Seraphelle</b> to 0 HP to win.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- BATTLE -->
+<section id="battle" class="screen">
+  <div class="topbar">
+    <div class="logo">♞ EMBERFALL DUEL</div>
+    <div class="turn" id="turnLabel">Turn 1</div>
+    <button class="btn small ghost" id="quitBtn">Concede</button>
+  </div>
+  <div class="hero enemy" id="enemyHero"></div>
+  <div class="enemyhand" id="enemyHand"></div>
+  <div class="board" id="enemyBoard"></div>
+  <div class="midline">the ember line</div>
+  <div class="board" id="playerBoard"></div>
+  <div class="hero player" id="playerHero"></div>
+  <div id="hint"></div>
+  <div class="hand" id="hand"></div>
+  <div class="controls">
+    <button class="btn" id="endBtn">End Turn</button>
+  </div>
+  <div id="log"></div>
+</section>
+
+<!-- END -->
+<section id="end" class="screen">
+  <div class="endcrest" id="endCrest">♛</div>
+  <h2 class="end" id="endTitle">VICTORY</h2>
+  <div class="rule"></div>
+  <p class="tagline" id="endText"></p>
+  <div class="stats-grid" id="endStats"></div>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">
+    <button class="btn" id="againBtn">⚔ &nbsp;Duel Again</button>
+    <button class="btn ghost" id="menuBtn">Back to Title</button>
+  </div>
+</section>
+
+<script>
+"use strict";
+/* ============ card pool ============ */
+const POOL=[
+ {id:"squire", name:"Ember Squire", cost:1, atk:2, hp:1, art:"🗡", hue:28, rarity:"common", text:""},
+ {id:"sprite", name:"Cinder Sprite", cost:1, atk:1, hp:2, art:"✦", hue:45, rarity:"common", text:"<b>Rush.</b>", rush:true},
+ {id:"wolf", name:"Ash Wolf", cost:2, atk:3, hp:2, art:"♟", hue:210, rarity:"common", text:""},
+ {id:"warden", name:"Gate Warden", cost:2, atk:1, hp:4, art:"♜", hue:35, rarity:"common", text:"<b>Taunt.</b>", taunt:true},
+ {id:"archer", name:"Sky Archer", cost:2, atk:2, hp:3, art:"➶", hue:150, rarity:"common", text:""},
+ {id:"knight", name:"Dawn Knight", cost:3, atk:3, hp:4, art:"♞", hue:48, rarity:"rare", text:"<b>Shield.</b>", shield:true},
+ {id:"cultist", name:"Ash Cultist", cost:3, atk:4, hp:2, art:"☠", hue:275, rarity:"rare", text:"<b>Drain.</b>", drain:true},
+ {id:"golem", name:"Basalt Golem", cost:4, atk:3, hp:6, art:"♜", hue:20, rarity:"rare", text:"<b>Taunt.</b>", taunt:true},
+ {id:"lancer", name:"Storm Lancer", cost:4, atk:5, hp:3, art:"⚡", hue:200, rarity:"rare", text:"<b>Rush.</b>", rush:true},
+ {id:"oracle", name:"Ember Oracle", cost:4, atk:2, hp:5, art:"☾", hue:265, rarity:"epic", text:"<b>Battlecry:</b> draw a card.", battlecry:"draw"},
+ {id:"vamp", name:"Night Matriarch", cost:5, atk:5, hp:5, art:"♛", hue:320, rarity:"epic", text:"<b>Drain.</b>", drain:true},
+ {id:"phoenix", name:"Phoenix Whelp", cost:5, atk:6, hp:4, art:"🔥", hue:18, rarity:"epic", text:"<b>Rush.</b>", rush:true},
+ {id:"titan", name:"Emberfall Titan", cost:7, atk:8, hp:8, art:"♚", hue:30, rarity:"legend", text:"<b>Taunt. Shield.</b>", taunt:true, shield:true},
+ {id:"bolt", name:"Ember Bolt", cost:1, spell:true, dmg:2, art:"⚡", hue:40, rarity:"common", text:"Deal <b>2</b> damage to any target."},
+ {id:"blast", name:"Pyre Blast", cost:3, spell:true, dmg:4, art:"☄", hue:12, rarity:"rare", text:"Deal <b>4</b> damage to any target."},
+ {id:"mend", name:"Kindled Mend", cost:2, spell:true, heal:5, art:"✚", hue:130, rarity:"common", text:"Restore <b>5</b> Health to any target."},
+ {id:"insight", name:"Foresight", cost:2, spell:true, draw:2, art:"👁", hue:230, rarity:"rare", text:"Draw <b>2</b> cards."},
+];
+const byId=id=>POOL.find(c=>c.id===id);
+function buildDeck(){
+  const list=["squire","squire","sprite","sprite","wolf","wolf","warden","warden","archer","archer",
+   "knight","knight","cultist","cultist","golem","golem","lancer","oracle","vamp","phoenix","titan",
+   "bolt","bolt","blast","mend","insight"];
+  return shuffle(list.map(byId));
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+let uid=1;
+function instantiate(def){return {...def,uid:uid++,curHp:def.hp,canAttack:!!def.rush,shieldUp:!!def.shield};}
+
+/* ============ state ============ */
+const DIFF={easy:{hp:24,label:"Squire"},normal:{hp:30,label:"Knight"},hard:{hp:36,label:"Champion"}};
+let difficulty="normal", S=null;
+function newGame(){
+  S={turn:1,over:false,busy:false,selectedHand:null,attacker:null,
+     stats:{played:0,damage:0,kills:0},
+     player:{name:"You",title:"Keeper of the Last Ember",hp:30,maxHp:30,mana:1,maxMana:1,deck:buildDeck(),hand:[],board:[],fatigue:0},
+     enemy:{name:"Seraphelle",title:"Champion of the Ashen Court",hp:DIFF[difficulty].hp,maxHp:DIFF[difficulty].hp,mana:1,maxMana:1,deck:buildDeck(),hand:[],board:[],fatigue:0}};
+  for(let i=0;i<4;i++)draw(S.player,true);
+  for(let i=0;i<4;i++)draw(S.enemy,true);
+}
+function draw(side,silent){
+  if(side.deck.length===0){side.fatigue++;damageHero(side,side.fatigue);log(`<b>${side.name}</b> is out of cards — fatigue for ${side.fatigue}!`);return;}
+  if(side.hand.length>=8){const c=side.deck.pop();log(`<b>${side.name}</b>'s hand is full — ${c.name} burns away.`);return;}
+  side.hand.push(side.deck.pop());
+}
+function log(msg){const el=document.getElementById("log");el.innerHTML+=msg+"<br>";el.scrollTop=el.scrollHeight;}
+function hint(msg){document.getElementById("hint").textContent=msg;}
+
+/* ============ combat ============ */
+function damageHero(side,amt){
+  side.hp-=amt;
+  if(side===S.enemy)S.stats.damage+=amt;
+  floater(side===S.enemy?"enemyHero":"playerHero","-"+amt,"#ff7a6b");
+  shakeEl(side===S.enemy?"enemyHero":"playerHero");
+  checkEnd();
+}
+function damageMinion(owner,minion,amt){
+  if(minion.shieldUp&&amt>0){minion.shieldUp=false;log(`<b>${minion.name}</b>'s shield absorbs the hit.`);floaterEl(minionEl(minion),"SHIELD","#bfe0ff");return;}
+  minion.curHp-=amt;
+  floaterEl(minionEl(minion),"-"+amt,"#ff7a6b");
+  if(minion.curHp<=0){
+    owner.board=owner.board.filter(m=>m!==minion);
+    log(`<b>${minion.name}</b> is destroyed.`);
+    if(owner===S.enemy)S.stats.kills++;
+  }
+}
+function minionEl(m){return document.querySelector(`[data-uid="${m.uid}"]`);}
+function floater(id,text,color){floaterEl(document.getElementById(id),text,color);}
+function floaterEl(el,text,color){
+  if(!el)return;const r=el.getBoundingClientRect();const f=document.createElement("div");
+  f.className="floater";f.textContent=text;f.style.color=color;
+  f.style.left=(r.left+r.width/2-18)+"px";f.style.top=(r.top+8)+"px";
+  document.body.appendChild(f);setTimeout(()=>f.remove(),1150);
+}
+function shakeEl(id){const el=document.getElementById(id);if(!el)return;el.classList.remove("shake");void el.offsetWidth;el.classList.add("shake");}
+function checkEnd(){
+  if(S.over)return;
+  if(S.enemy.hp<=0)endGame(true);
+  else if(S.player.hp<=0)endGame(false);
+}
+function endGame(won){
+  S.over=true;if(won)sfxWin();
+  setTimeout(()=>{
+    show("end");
+    document.getElementById("endCrest").textContent=won?"♛":"☠";
+    document.getElementById("endTitle").textContent=won?"VICTORY":"DEFEAT";
+    document.getElementById("endTitle").style.color=won?"var(--gold2)":"#e05252";
+    document.getElementById("endText").textContent=won
+      ?"Seraphelle crumbles to ash, and the last ember flares bright once more. The old world endures — because of you."
+      :"The ember gutters and dies in your hands. The Ashen Court reigns… this time. Shuffle up and duel again.";
+    document.getElementById("endStats").innerHTML=
+      `<div class="stat"><b>${S.turn}</b><span>Turns</span></div>
+       <div class="stat"><b>${S.stats.played}</b><span>Cards played</span></div>
+       <div class="stat"><b>${S.stats.damage}</b><span>Damage dealt</span></div>
+       <div class="stat"><b>${S.stats.kills}</b><span>Minions slain</span></div>
+       <div class="stat"><b>${Math.max(0,S.player.hp)}</b><span>Your HP left</span></div>`;
+  },900);
+}
+
+/* ============ player actions ============ */
+function playable(card){return !S.busy&&!S.over&&card.cost<=S.player.mana&&(!card.spell?S.player.board.length<4:true);}
+function onHandClick(i){
+  if(S.busy||S.over)return;
+  const card=S.player.hand[i];
+  if(card.cost>S.player.mana){hint("Not enough mana for "+card.name+".");return;}
+  if(!card.spell&&S.player.board.length>=4){hint("Your board is full (4 minions max).");return;}
+  S.attacker=null;
+  if(card.spell&&(card.dmg||card.heal)){
+    S.selectedHand=(S.selectedHand===i?null:i);
+    hint(S.selectedHand===null?"":`Choose a target for ${card.name} — click any minion or hero.`);
+    render();return;
+  }
+  playCard(S.player,i);
+}
+function playCard(side,i,target){
+  const card=side.hand[i];
+  side.mana-=card.cost;side.hand.splice(i,1);
+  if(side===S.player)S.stats.played++;
+  if(card.spell){
+    log(`<b>${side.name}</b> casts <b>${card.name}</b>.`);
+    if(card.dmg&&target)applyDamage(side,target,card.dmg);
+    if(card.heal&&target)applyHeal(target,card.heal);
+    if(card.draw)for(let k=0;k<card.draw;k++)draw(side);
+  }else{
+    const m=instantiate(card);side.board.push(m);
+    log(`<b>${side.name}</b> summons <b>${card.name}</b> (${card.atk}/${card.hp})${card.rush?" — it can attack now!":""}.`);
+    if(card.battlecry==="draw")draw(side);
+  }
+  S.selectedHand=null;if(side===S.player)sfxPlay();render();checkEnd();
+}
+function applyDamage(sourceSide,target,amt){
+  // target: {hero:side} or {owner,minion}
+  if(target.hero)damageHero(target.hero,amt);
+  else damageMinion(target.owner,target.minion,amt);
+}
+function applyHeal(target,amt){
+  if(target.hero){target.hero.hp=Math.min(target.hero.maxHp,target.hero.hp+amt);floater(target.hero===S.enemy?"enemyHero":"playerHero","+"+amt,"#5fce7a");}
+  else{target.minion.curHp=Math.min(target.minion.hp,target.minion.curHp+amt);floaterEl(minionEl(target.minion),"+"+amt,"#5fce7a");}
+}
+function onBoardClick(owner,minion){
+  if(S.busy||S.over)return;
+  if(S.selectedHand!==null){playCard(S.player,S.selectedHand,{owner,minion});return;}
+  if(owner===S.player){
+    if(!minion.canAttack){hint(minion.name+" can't attack yet.");return;}
+    S.attacker=(S.attacker===minion?null:minion);
+    hint(S.attacker?`${minion.name} ready — click an enemy minion or Seraphelle herself.`:"");
+    render();return;
+  }
+  if(S.attacker)attack(S.attacker,{owner:S.enemy,minion});
+}
+function onHeroClick(side){
+  if(S.busy||S.over)return;
+  if(S.selectedHand!==null){playCard(S.player,S.selectedHand,{hero:side});return;}
+  if(side===S.enemy&&S.attacker){
+    if(S.enemy.board.some(m=>m.taunt)){hint("A Taunt minion blocks the way — attack it first!");return;}
+    attack(S.attacker,{hero:S.enemy});
+  }
+}
+function attack(attacker,target){
+  const owner=S.player.board.includes(attacker)?S.player:S.enemy;
+  attacker.canAttack=false;
+  if(target.hero){
+    log(`<b>${attacker.name}</b> strikes <b>${target.hero.name}</b> for ${attacker.atk}.`);
+    damageHero(target.hero,attacker.atk);
+    if(attacker.drain){owner.hp=Math.min(owner.maxHp,owner.hp+attacker.atk);log(`<b>${attacker.name}</b> drains ${attacker.atk} life for ${owner.name}.`);}
+  }else{
+    const def=target.minion;
+    log(`<b>${attacker.name}</b> attacks <b>${def.name}</b>.`);
+    const defAtk=def.atk;
+    damageMinion(target.owner,def,attacker.atk);
+    if(attacker.drain){owner.hp=Math.min(owner.maxHp,owner.hp+attacker.atk);}
+    if(attacker.curHp>0)damageMinion(owner,attacker,defAtk);
+  }
+  S.attacker=null;sfxHit();render();checkEnd();
+}
+
+/* ============ enemy AI ============ */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function enemyTurn(){
+  S.busy=true;render();
+  const E=S.enemy,P=S.player;
+  E.maxMana=Math.min(10,E.maxMana+ (S.turn>1?1:0));E.mana=E.maxMana;
+  E.board.forEach(m=>m.canAttack=true);
+  draw(E);render();await sleep(650);
+  // play cards: greedy by cost, spells when valuable
+  let guard=0;
+  while(guard++<10&&!S.over){
+    const affordable=E.hand.map((c,i)=>[c,i]).filter(([c])=>c.cost<=E.mana&&(!c.spell?E.board.length<4:true));
+    if(!affordable.length)break;
+    affordable.sort((a,b)=>b[0].cost-a[0].cost);
+    let acted=false;
+    for(const [card,i] of affordable){
+      if(card.spell&&card.dmg){
+        const killable=P.board.filter(m=>m.curHp<=card.dmg&&!m.shieldUp).sort((a,b)=>b.atk-a.atk)[0];
+        if(killable){playCard(E,i,{owner:P,minion:killable});acted=true;break;}
+        if(P.hp<=card.dmg){playCard(E,i,{hero:P});acted=true;break;}
+        if(difficulty==="hard"&&P.board.length===0){playCard(E,i,{hero:P});acted=true;break;}
+        continue;
+      }
+      if(card.spell&&card.heal){
+        const hurt=E.board.filter(m=>m.curHp<=m.hp-card.heal)[0];
+        if(E.hp<=E.maxHp-card.heal&&E.hp<14){playCard(E,i,{hero:E});acted=true;break;}
+        if(hurt){playCard(E,i,{owner:E,minion:hurt});acted=true;break;}
+        continue;
+      }
+      playCard(E,i);acted=true;break;
+    }
+    if(!acted)break;
+    render();await sleep(620);
+  }
+  // attacks
+  for(const m of [...E.board]){
+    if(S.over)break;
+    if(!m.canAttack||m.curHp<=0)continue;
+    const taunts=P.board.filter(x=>x.taunt);
+    let target=null;
+    if(taunts.length)target={owner:P,minion:taunts.sort((a,b)=>a.curHp-b.curHp)[0]};
+    else{
+      const goodTrade=P.board.filter(x=>x.curHp<=m.atk&&x.atk>=3&&!x.shieldUp).sort((a,b)=>b.atk-a.atk)[0];
+      if(goodTrade&&(difficulty!=="easy"||Math.random()<.5))target={owner:P,minion:goodTrade};
+      else target={hero:P};
+    }
+    attack(m,target);render();await sleep(680);
+  }
+  if(S.over)return;
+  // player turn begins
+  S.turn++;
+  P.maxMana=Math.min(10,P.maxMana+1);P.mana=P.maxMana;
+  P.board.forEach(m=>m.canAttack=true);
+  draw(P);
+  S.busy=false;
+  hint("Your turn — play cards, attack with green-outlined minions, then End Turn.");
+  log(`— <b>Turn ${S.turn}</b> —`);
+  render();
+}
+function endTurn(){
+  if(S.busy||S.over)return;
+  S.selectedHand=null;S.attacker=null;
+  log(`<b>You</b> end your turn. Seraphelle moves…`);
+  enemyTurn();
+}
+
+/* ============ rendering ============ */
+function cardHTML(card,opts={}){
+  const cur=opts.minion?opts.minion.curHp:card.hp;
+  const hurt=opts.minion&&cur<card.hp;
+  return `<div class="cost"><b>${card.cost}</b></div>
+   ${opts.minion&&opts.minion.shieldUp?'<div class="shieldpip">🛡</div>':""}
+   <div class="art" style="background:radial-gradient(circle at 50% 35%,hsl(${card.hue},65%,42%),hsl(${card.hue},70%,16%))">${card.art}</div>
+   <div class="name">${card.name}</div>
+   <div class="text">${card.text||""}</div>
+   <div class="rarity">${card.rarity}${card.spell?" spell":""}</div>
+   ${card.spell?"":`<div class="stats"><div class="atk">${card.atk}</div><div class="chp${hurt?" hurt":""}">${cur}</div></div>`}`;
+}
+function heroHTML(side,isEnemy){
+  const gems=Array.from({length:side.maxMana},(_,i)=>`<div class="gem${i<side.mana?" full":""}"></div>`).join("");
+  return `<div class="portrait">${isEnemy?"♛":"♞"}</div>
+   <div class="who"><b>${side.name}</b><span>${side.title}</span></div>
+   <div class="hpbar"><div class="hpfill" style="width:${Math.max(0,side.hp/side.maxHp*100)}%"></div>
+   <div class="hpnum">❤ ${Math.max(0,side.hp)} / ${side.maxHp}</div></div>
+   <div><div class="mana">${gems}</div><div class="deckinfo">${side.mana}/${side.maxMana} mana</div></div>
+   <div class="deckinfo">🂠 ${side.deck.length} in deck<br>${side.hand.length} in hand</div>`;
+}
+function render(){
+  document.getElementById("turnLabel").textContent="Turn "+S.turn+" · "+DIFF[difficulty].label;
+  const eh=document.getElementById("enemyHero"),ph=document.getElementById("playerHero");
+  eh.innerHTML=heroHTML(S.enemy,true);ph.innerHTML=heroHTML(S.player,false);
+  const spellTargeting=S.selectedHand!==null;
+  eh.classList.toggle("targetable",spellTargeting||(!!S.attacker&&!S.enemy.board.some(m=>m.taunt)));
+  ph.classList.toggle("targetable",spellTargeting);
+  const renderBoard=(el,side)=>{
+    el.innerHTML="";
+    side.board.forEach(m=>{
+      const d=document.createElement("div");
+      d.className="card "+m.rarity+(m.taunt?" taunt":"");
+      d.dataset.uid=m.uid;
+      if(side===S.player&&m.canAttack&&!S.busy)d.classList.add("ready");
+      if(side===S.player&&!m.canAttack)d.classList.add("exhausted");
+      if(S.attacker===m)d.classList.add("attacker");
+      if(side===S.enemy&&(spellTargeting||S.attacker))d.classList.add("targetable");
+      if(side===S.player&&spellTargeting)d.classList.add("targetable");
+      d.innerHTML=cardHTML(m,{minion:m});
+      d.onclick=()=>onBoardClick(side,m);
+      el.appendChild(d);
+    });
+    for(let i=side.board.length;i<4;i++){const s=document.createElement("div");s.className="slot";s.textContent="✦";el.appendChild(s);}
+  };
+  document.getElementById("enemyHand").innerHTML=
+    `<span class="ehlabel">Seraphelle's hand</span>`+
+    S.enemy.hand.map(()=>`<div class="cardback">♛</div>`).join("");
+  renderBoard(document.getElementById("enemyBoard"),S.enemy);
+  renderBoard(document.getElementById("playerBoard"),S.player);
+  const hand=document.getElementById("hand");hand.innerHTML="";
+  S.player.hand.forEach((card,i)=>{
+    const d=document.createElement("div");
+    d.className="card "+card.rarity+(card.spell?" spell":"");
+    d.classList.add(playable(card)?"playable":"unplayable");
+    if(S.selectedHand===i)d.classList.add("selected");
+    d.innerHTML=cardHTML(card);
+    d.title=card.name;
+    d.onclick=()=>onHandClick(i);
+    hand.appendChild(d);
+  });
+  document.getElementById("endBtn").disabled=S.busy||S.over;
+  document.getElementById("endBtn").textContent=S.busy?"Seraphelle is thinking…":"End Turn";
+}
+
+/* ============ screens / wiring ============ */
+function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id));window.scrollTo(0,0);}
+document.getElementById("diffrow").addEventListener("click",e=>{
+  const d=e.target.closest(".diff");if(!d)return;
+  difficulty=d.dataset.d;
+  document.querySelectorAll(".diff").forEach(x=>x.classList.toggle("sel",x===d));
+});
+function startGame(){
+  newGame();show("battle");
+  document.getElementById("log").innerHTML="";
+  log(`The duel begins. <b>Seraphelle</b> watches you over the ember line.`);
+  hint("Your turn — click a glowing card to play it. You have 1 mana.");
+  render();
+}
+document.getElementById("startBtn").onclick=startGame;
+document.getElementById("againBtn").onclick=startGame;
+document.getElementById("menuBtn").onclick=()=>show("title");
+document.getElementById("endBtn").onclick=endTurn;
+document.getElementById("quitBtn").onclick=()=>{if(!S.over){log("<b>You</b> concede the duel.");endGame(false);}};
+document.getElementById("enemyHero").onclick=()=>onHeroClick(S.enemy);
+document.getElementById("playerHero").onclick=()=>onHeroClick(S.player);
+document.addEventListener("keydown",e=>{
+  if(e.key===" "&&document.getElementById("battle").classList.contains("on")){e.preventDefault();endTurn();}
+  if(e.key==="Escape"){S&&(S.selectedHand=null,S.attacker=null,render(),hint(""));}
+});
+/* ============ sound (WebAudio, no assets) ============ */
+let audioCtx=null;
+function tone(freq,dur=0.12,type="triangle",gain=0.05){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type=type;o.frequency.value=freq;
+    g.gain.setValueAtTime(gain,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+dur);
+    o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur);
+  }catch(e){/* sound is optional */}
+}
+const sfxPlay=()=>{tone(392,.1);setTimeout(()=>tone(587,.14),70);};
+const sfxHit=()=>tone(140,.16,"sawtooth",.045);
+const sfxWin=()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,.28),i*140));
+
+/* ============ screenshot / showcase states (?shot=...) ============ */
+function setupShot(kind){
+  startGame();
+  const P=S.player,E=S.enemy;
+  const put=(side,id,ready)=>{const m=instantiate(byId(id));m.canAttack=!!ready;side.board.push(m);return m;};
+  if(kind==="play"){
+    S.turn=6;P.hp=23;E.hp=18;P.maxMana=6;P.mana=4;E.maxMana=6;E.mana=2;
+    put(E,"golem");put(E,"cultist");put(E,"archer");
+    put(P,"knight",true);put(P,"lancer",true);put(P,"warden",true);
+    P.hand=[byId("phoenix"),byId("blast"),byId("oracle"),byId("bolt"),byId("vamp")];
+    E.hand=[byId("titan"),byId("mend"),byId("wolf"),byId("insight")];
+    document.getElementById("log").innerHTML=
+      "<b>You</b> summon <b>Storm Lancer</b> (5/3) — it can attack now!<br>"+
+      "<b>Seraphelle</b> summons <b>Basalt Golem</b> (3/6).<br>— <b>Turn 6</b> —<br>";
+    hint("Your turn — Storm Lancer and Dawn Knight can attack. The Golem's Taunt blocks Seraphelle.");
+  }else if(kind==="win"||kind==="lose"){
+    S.turn=11;P.hp=kind==="win"?14:0;E.hp=kind==="win"?0:9;
+    S.stats={played:17,damage:30,kills:9};
+    put(P,"titan");put(P,"phoenix");put(E,"golem");
+    render();endGame(kind==="win");
+    if(kind==="win")sfxWin();
+    return;
+  }
+  render();
+}
+(function(){
+  const shot=new URLSearchParams(location.search).get("shot");
+  if(shot==="play"||shot==="win"||shot==="lose")setupShot(shot);
+})();
+
+/* ambient embers */
+(function(){const box=document.getElementById("embers");
+ for(let i=0;i<36;i++){const e=document.createElement("div");e.className="ember";
+  const s=2+Math.random()*4;e.style.width=e.style.height=s+"px";
+  e.style.left=Math.random()*100+"vw";e.style.bottom="-2vh";
+  e.style.animationDuration=(7+Math.random()*9)+"s";e.style.animationDelay=(-Math.random()*12)+"s";
+  box.appendChild(e);}})();
+</script>
+</body>
+</html>
